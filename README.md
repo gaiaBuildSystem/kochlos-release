@@ -1,0 +1,188 @@
+# kochlos: AI shell harness
+
+A shell you type into. Every line is classified as a **command** or **natural
+language**:
+
+- **Commands** run in a persistent bash session on a pseudo-terminal, so
+  interactive programs (vim, less, top, ssh, sudo prompts, Ctrl+C) work. The
+  output is shown live and also captured. When a command fails, the output is
+  sent to an AI model, which explains the error and can suggest a fix you can run
+  with one keypress.
+- **Natural language**, in any human language, is turned into a bash command by
+  the AI. The command is shown first, and runs only if you answer `y` (`e` lets
+  you type a corrected version). Its output then goes back to the AI, which
+  either suggests the next command (again asking you first) or gives a final
+  answer. This repeats until the task is done, you answer `n`, you press Ctrl+C
+  during a command, or 12 steps have passed. Running a suggested `fix:` continues
+  the same way. The AI gets an excerpt of each output; when it needs more, it can
+  search a command's full output or read a range of its lines. kochlos answers these
+  lookups itself (shown as a dim `⌕` line) without asking you, since nothing runs.
+- **Not guessing.** For questions about commands, options, configuration or your
+  system, the AI is told to check the installed documentation (`--help`, `man`) or the
+  system itself with a command, because the installed version is what counts. For anything
+  else it is unsure of (facts, recent releases, unfamiliar errors) it can search the web with
+  Brave (see below), which returns the relevant content of the best-matching pages. The result
+  is saved like a command's output, so the AI can search it. Searches run without asking and
+  show as a `⌕` line.
+
+Written in Zig 0.15 with only the standard library: no libc, and the build is a single static binary.
+
+## Build
+
+```bash
+zig build -Doptimize=ReleaseSmall                                 # -> zig-out/bin/kochlos
+zig build -Doptimize=ReleaseSmall -Dtarget=aarch64-linux-musl     # 64-bit ARM
+zig build -Doptimize=ReleaseSmall -Dtarget=arm-linux-musleabihf   # 32-bit ARM
+```
+
+## Configure the AI
+
+| Variable | Meaning |
+|---|---|
+| `KOCHLOS_AI` | `anthropic`, `openai` or `off`. If unset, kochlos uses `anthropic` when `ANTHROPIC_API_KEY` is set, `openai` when `OPENAI_BASE_URL` is set, otherwise `off` |
+| `KOCHLOS_MODEL` | Model id. Default `claude-opus-5-5` for Anthropic, `local-model` for OpenAI |
+| `KOCHLOS_EFFORT` | How hard the model thinks: `none`, `low`, `medium` or `high`, for every request. If unset, kochlos picks per request (`none` to tell commands from natural language, `low` for translations, `medium` for error analysis). For OpenAI-compatible servers it sends `reasoning_effort` (and `enable_thinking: false` for `none`), which tames local thinking models such as Qwen3, gpt-oss and DeepSeek-R1. `default` sends no reasoning settings, for servers that reject them |
+| `KOCHLOS_LANG` | Language for all model prose (e.g. `English`, `Portuguese`, `French`; full names work more reliably than codes with small models). Applied to natural-language answers and error explanations. If unset, the language comes from your locale (`LC_ALL`, `LC_MESSAGES`, `LANG`), falling back to English. The language you type in does not change it |
+| `ANTHROPIC_API_KEY` | Claude API key |
+| `ANTHROPIC_BASE_URL` | Default `https://api.anthropic.com` |
+| `OPENAI_BASE_URL` | Any OpenAI-compatible server, for example LM Studio `http://localhost:1234/v1` or Ollama `http://localhost:11434/v1` |
+| `OPENAI_API_KEY` | Optional bearer token |
+| `KOCHLOS_AUTO_ANALYZE` | `0` disables automatic analysis of failed commands (use `:why` instead; toggle with `:anal on\|off`) |
+| `KOCHLOS_AUTO_RUN` | `1` runs the commands the AI proposes without asking first (toggle with `:auto on\|off`). Off by default |
+| `KOCHLOS_SHARE_OUTPUT` | `0` stops sending the previous command and its output with natural-language requests (toggle with `:ctx on\|off`) |
+| `BRAVE_API_KEY` | Brave Search API key; enables web search. Unset: the AI is told it cannot search and to say when it is not sure |
+| `KOCHLOS_THINK` | `0` stops showing the AI's reasoning while it thinks (toggle with `:think on\|off`). On by default |
+| `KOCHLOS_WEB` | `0` turns off web search even with a key (toggle with `:web on\|off`) |
+| `KOCHLOS_RC` | A bash file to source at startup (aliases, functions), default `~/.kochlosrc` (loaded if it exists). Empty: none. `~/.bash_aliases` is always sourced |
+| `KOCHLOS_HISTFILE` | History file, default `~/.kochlos_history`. Empty: no history file |
+
+Examples:
+
+```bash
+ANTHROPIC_API_KEY=sk-ant-... ./zig-out/bin/kochlos
+OPENAI_BASE_URL=http://localhost:11434/v1 KOCHLOS_MODEL=qwen3:8b ./zig-out/bin/kochlos
+```
+
+Replies are streamed. While the AI thinks, the last few lines of its reasoning are shown under
+the `… thinking` line, word-wrapped and redrawn as they arrive, and erased when the answer comes (`reasoning_content` or `reasoning` from OpenAI-compatible servers such as LM Studio, vLLM
+and Ollama, `<think>` blocks, or Claude's summarized thinking), then "writing the answer".
+
+With the Claude API, kochlos uses effort `low` for classifying and translating, which keeps it fast, and
+`medium` for error analysis. It also turns on server-side fallback, so a declined
+request is retried on a fallback model instead of failing.
+
+### Web search
+
+kochlos searches the web with Brave's [LLM Context API](https://brave.com/search/api/), which returns the
+relevant content of the best-matching pages (text, tables, code) rather than only links. It is one HTTPS
+request from kochlos itself: nothing else to install or run. Get a key from the
+[Brave Search API dashboard](https://api-dashboard.search.brave.com/app/keys) (your plan must include
+LLM Context) and set it:
+
+```bash
+export BRAVE_API_KEY=...
+```
+
+The search words the AI chooses are sent to Brave. A search returns up to 5 pages and about 4,096 tokens of content.
+
+## Use
+
+```
+~/project ❯ ls /nope                      # command: runs, fails, AI explains
+✗ exit 2
+  │ The directory /nope does not exist ...
+  fix: ls /
+  Run it? [y/N]
+~/project ❯ show disk usage of this folder # natural language
+◆ Shows the size of each item in the current directory
+  $ du -sh ./*
+  Run it? [y/N/e(dit)]
+```
+
+- `!cmd` always runs the line as a command; `?text` always treats it as natural language.
+- `:why` asks the AI about the last command's output, even if the command succeeded.
+- `:auto on|off` runs the commands the AI proposes (natural-language steps and `fix:` lines) without asking first; Ctrl+C on a running command still stops the task. Off by default. `:anal on|off` turns automatic error analysis on or off. `:ctx on|off` controls whether the last command and its output (the whole of it if short, otherwise the lines matching your question plus the end) go along with natural-language requests, so you can ask "which of these is the biggest?" or "fix that". `:ctx show` prints the message a request would send right now (the earlier exchanges, the last command and its output); `:ctx show <request>` shows it for that request, since the lines kept from a long output depend on it, and `:ctx show all` adds the system prompt. `:web on|off` allows or stops web searches. `:think on|off` shows or hides the AI's reasoning while it thinks. `:clear` forgets the session context (the recent requests and answers sent along with new ones, and the last command), for when you change topic. `:ai` shows the backend. `:help` lists everything.
+- `exit`, `:quit` or Ctrl+D leaves. `exit N` makes kochlos exit with code N.
+- When you answer `e` to a suggested command, it is put on the prompt for you to edit.
+
+### Line editing and history
+
+The prompt has its own line editor with the usual readline (emacs) keys:
+
+| Keys | Action |
+|---|---|
+| Left/Right, Ctrl+B/F | move one character |
+| Ctrl+Left/Right, Alt+B/F | move one word |
+| Home/End, Ctrl+A/E | start/end of line |
+| Up/Down, Ctrl+P/N | previous/next history entry |
+| Ctrl+R | search the history backwards (Ctrl+R again for older matches, Ctrl+G cancels) |
+| Tab | complete; with several matches, opens a menu to pick one (see below) |
+| Backspace, Delete, Ctrl+D | delete a character (Ctrl+D on an empty line leaves) |
+| Ctrl+K, Ctrl+U, Ctrl+W, Alt+D | cut to end of line, to start, the word before, the word after |
+| Ctrl+Y | paste the last cut text |
+| Ctrl+L | clear the screen |
+| Ctrl+C | discard the line |
+
+History is saved in `~/.kochlos_history` (the last 1000 lines; set `KOCHLOS_HISTFILE` to
+use another file, or to an empty value to keep history in memory only). Commands you
+run from an AI suggestion are added too. Lines starting with a space are not saved.
+
+### Tab completion
+
+Tab completes like bash does: commands, file names, `$VARIABLES`, `~user`, and
+the arguments of any command that has a bash completion (`git che`, `systemctl sta`,
+`ssh -o Conn`, `tar --directory=`). The completions come from the bash session, which
+loads [bash-completion](https://github.com/scop/bash-completion) the first time you
+press Tab if it is installed (`/usr/share/bash-completion/bash_completion`). Completions
+defined with `complete` in `~/.bash_aliases` or `~/.kochlosrc` work too. File names with
+spaces or quotes are escaped, or quoted the way you started (`"My Do` + Tab gives
+`"My Documents/`).
+
+When there are several matches, Tab inserts what they have in common and opens a
+menu below the line: Tab or Down selects the next match, Shift+Tab or Up the previous
+one, Right/Left move a column. The selected match is put into the line and highlighted
+in the menu. Enter takes it, Esc (or Ctrl+G) goes back to what you typed, and any other
+key closes the menu and goes on editing (so `/` after a directory continues into it).
+Long menus scroll. Descriptions that some completions provide (docker, gh, kubectl,
+podman and other cobra-based tools) are shown next to the matches but not inserted.
+
+After `:`, Tab completes kochlos's own commands. Lines starting with `?`
+are not completed.
+
+### How a line is classified
+
+1. If the first word is not an alias, function, builtin or program in the shell (`type -t`), the
+   line is natural language. This also catches typos such as `gti status`, which the AI corrects.
+2. If it is a known command and the line has flags, pipes, redirections, `$`
+   and so on, or three words or fewer, it is a command.
+3. Otherwise, for example `find all the big files in my home`, the AI decides. kochlos never asks the AI
+   about lines starting with `echo`, `printf` or `git`.
+
+## How it works
+
+bash runs as a child process with its commands coming from a pipe, so it stays
+non-interactive and never prints its own prompt. Its stdout and stderr go to a PTY.
+Each command runs as `eval "$cmd" 0</dev/tty`, so it gets the PTY as stdin too. When the
+command finishes, bash writes its exit code and working directory to a separate control
+pipe (fd 3), so kochlos knows exactly when a command is done. Output never needs to be
+scanned for markers. At the prompt, kochlos's own line editor (`src/editor.zig`) reads keys in raw
+mode. Tab sends the words around the cursor to bash (as `COMP_WORDS`, `COMP_CWORD`, `COMP_LINE`,
+`COMP_POINT`), which runs the command's completion function and returns the candidates on the
+control pipe (`src/complete.zig`). Each command's full output is also written to a file in a private
+directory (`$XDG_RUNTIME_DIR/kochlos-<pid>`, else `$TMPDIR` or `/tmp`; up to 256 MiB per
+command). The AI's lookups read these files (`src/inspect.zig`). Web searches (`src/brave.zig`) are a GET to
+`api.search.brave.com/res/v1/llm/context`; the result is turned into plain text and written to the same directory
+as a new step. A task's files are
+deleted when it ends, and the directory when kochlos exits. While a command runs, kochlos keeps the terminal in raw mode and forwards keystrokes to it. Window resizes are passed on to the PTY.
+
+## Limitations
+
+- A slow completion function (for example one that queries a remote host) blocks the prompt until it
+  finishes. Ctrl+C does not interrupt it.
+- Double-width characters (CJK, most emoji) can misplace the cursor while editing.
+- Anything you type while a command is still running goes to that command, as
+  keystrokes. In a normal shell it would wait and appear at the next prompt.
+- Ctrl+Z is disabled, because bash has no job control here and a stopped command would hang the session.
+- Your `~/.bashrc` is not loaded, because most `.bashrc` files exit early in non-interactive shells. Put
+  aliases in `~/.kochlosrc` or `~/.bash_aliases`.
+- HTTP requests have no timeout yet, so an unreachable AI server can block the prompt.
