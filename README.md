@@ -1,5 +1,7 @@
 # kochlos: AI shell harness
 
+![kochlos agent shell](kochlosheader.png)
+
 A shell you type into. Every line is classified as a **command** or **natural
 language**:
 
@@ -31,11 +33,34 @@ Written in Zig 0.15 with only the standard library: no libc, and the build is a 
 
 ```bash
 zig build -Doptimize=ReleaseSmall                                 # -> zig-out/bin/kochlos
-zig build -Doptimize=ReleaseSmall -Dtarget=aarch64-linux-musl     # 64-bit ARM
-zig build -Doptimize=ReleaseSmall -Dtarget=arm-linux-musleabihf   # 32-bit ARM
+zig build -Doptimize=ReleaseSmall -Dtarget=aarch64-linux-musl     # 64-bit ARM -> zig-out/bin/kochlos.arm64
+zig build -Doptimize=ReleaseSmall -Dtarget=arm-linux-musleabihf   # 32-bit ARM -> zig-out/bin/kochlos.armhf
 ```
 
 ## Configure the AI
+
+The easiest way is from inside kochlos: run `:config setup`. It asks for the backend
+(Claude API, an OpenAI-compatible server, or none), the API key (typed without echo), the base
+URL, the model and an optional Brave key, then saves them and switches the AI on at once.
+Ctrl+C at any question cancels without changing anything.
+
+| Command | Action |
+|---|---|
+| `:config` | show every setting, where it comes from (`env` or `file`), with keys shown as `********` |
+| `:config setup` | set up the AI step by step and save |
+| `:config set NAME [value]` | save one setting; without a value it is asked for (keys without echo) |
+| `:config unset NAME` | remove a saved setting |
+
+The settings are saved in `~/.config/kochlos/config` (or `$XDG_CONFIG_HOME/kochlos/config`;
+set `KOCHLOS_CONFIG` to use another file), with mode 0600 since it holds API keys. It contains
+`NAME=value` lines using the variable names below: `KOCHLOS_AI`, `KOCHLOS_MODEL`,
+`KOCHLOS_EFFORT`, `KOCHLOS_LANG`, `ANTHROPIC_API_KEY`, `ANTHROPIC_BASE_URL`,
+`OPENAI_BASE_URL`, `OPENAI_API_KEY` and `BRAVE_API_KEY`. You can also edit it by hand
+(`#` comments are allowed but `:config` rewrites the file without them).
+A variable set in the environment takes precedence over the file. The saved values are read only by
+kochlos and are not exported, so the commands you run never see your keys.
+
+The same settings, and a few more, can be given as environment variables:
 
 | Variable | Meaning |
 |---|---|
@@ -54,6 +79,7 @@ zig build -Doptimize=ReleaseSmall -Dtarget=arm-linux-musleabihf   # 32-bit ARM
 | `KOCHLOS_THINK` | `0` stops showing the AI's reasoning while it thinks (toggle with `:think on\|off`). On by default |
 | `KOCHLOS_WEB` | `0` turns off web search even with a key (toggle with `:web on\|off`) |
 | `KOCHLOS_RC` | A bash file to source at startup (aliases, functions), default `~/.kochlosrc` (loaded if it exists). Empty: none. `~/.bash_aliases` is always sourced |
+| `KOCHLOS_TIMEOUT` | Seconds an AI request or web search may go without any data from the server before kochlos gives up, default `120`. Connecting gives up after 10 seconds (or this, if lower). Ctrl+C cancels a request at any point |
 | `KOCHLOS_HISTFILE` | History file, default `~/.kochlos_history`. Empty: no history file |
 
 Examples:
@@ -101,9 +127,37 @@ The search words the AI chooses are sent to Brave. A search returns up to 5 page
 
 - `!cmd` always runs the line as a command; `?text` always treats it as natural language.
 - `:why` asks the AI about the last command's output, even if the command succeeded.
-- `:auto on|off` runs the commands the AI proposes (natural-language steps and `fix:` lines) without asking first; Ctrl+C on a running command still stops the task. Off by default. `:anal on|off` turns automatic error analysis on or off. `:ctx on|off` controls whether the last command and its output (the whole of it if short, otherwise the lines matching your question plus the end) go along with natural-language requests, so you can ask "which of these is the biggest?" or "fix that". `:ctx show` prints the message a request would send right now (the earlier exchanges, the last command and its output); `:ctx show <request>` shows it for that request, since the lines kept from a long output depend on it, and `:ctx show all` adds the system prompt. `:web on|off` allows or stops web searches. `:think on|off` shows or hides the AI's reasoning while it thinks. `:clear` forgets the session context (the recent requests and answers sent along with new ones, and the last command), for when you change topic. `:ai` shows the backend. `:help` lists everything.
+- `:auto on|off` runs the commands the AI proposes (natural-language steps and `fix:` lines) without asking first; Ctrl+C on a running command still stops the task. Off by default. `:anal on|off` turns automatic error analysis on or off. `:ctx on|off` controls whether the last command and its output (the whole of it if short, otherwise the lines matching your question plus the end) go along with natural-language requests, so you can ask "which of these is the biggest?" or "fix that". `:ctx show` prints the message a request would send right now (the earlier exchanges, the last command and its output); `:ctx show <request>` shows it for that request, since the lines kept from a long output depend on it, and `:ctx show all` adds the system prompt. `:web on|off` allows or stops web searches. `:think on|off` shows or hides the AI's reasoning while it thinks. `:clear` forgets the session context (the recent requests and answers sent along with new ones, and the last command), for when you change topic. `:ai` shows the backend. `:config` shows or changes the saved AI settings (see [Configure the AI](#configure-the-ai)). `:help` lists everything.
 - `exit`, `:quit` or Ctrl+D leaves. `exit N` makes kochlos exit with code N.
 - When you answer `e` to a suggested command, it is put on the prompt for you to edit.
+
+### Arguments: a drop-in for bash
+
+kochlos only starts its prompt when it is run as an interactive shell: with no arguments on a
+terminal, or with just `-i`, `-l`/`--login` (or `-il`). A login shell (`-l`, or an argv[0] starting
+with `-` as `login` and `sshd` use) first reads `/etc/profile` and the first of `~/.bash_profile`,
+`~/.bash_login`, `~/.profile`, as `bash -l` does. `kochlos --version` prints kochlos's version
+(set at build time with `-Dversion=`, `git describe` by default); use `bash --version` for bash's.
+
+Every other invocation is replaced by bash with the same arguments, so programs that run
+`$SHELL` get exactly what they expect:
+
+```bash
+kochlos -c 'echo hi'        # = bash -c 'echo hi'
+kochlos script.sh a b       # = bash script.sh a b
+echo 'ls' | kochlos         # stdin is not a terminal: = bash
+```
+
+That makes it safe as a login shell (`chsh -s /path/to/kochlos`, after adding it to
+`/etc/shells`): `ssh host cmd`, `scp`, editor remote helpers and `make` keep working. Use
+`kochlos -i` to get the prompt even when stdin is not a terminal. Also, for a login shell:
+
+- If kochlos cannot start its bash session, or crashes, it restores the terminal and replaces
+  itself with plain bash (a login bash if it was one), so the session goes on.
+- An AI server that is down or stalls cannot freeze the prompt (see `KOCHLOS_TIMEOUT`).
+- When the terminal closes or the connection drops (SIGHUP), or on SIGTERM, kochlos hangs up
+  the bash session and the command it runs, and removes its output files.
+- A login session runs `~/.bash_logout` when it ends: `exit`, Ctrl+D, `:quit` or a hangup.
 
 ### Line editing and history
 
@@ -185,4 +239,3 @@ deleted when it ends, and the directory when kochlos exits. While a command runs
 - Ctrl+Z is disabled, because bash has no job control here and a stopped command would hang the session.
 - Your `~/.bashrc` is not loaded, because most `.bashrc` files exit early in non-interactive shells. Put
   aliases in `~/.kochlosrc` or `~/.bash_aliases`.
-- HTTP requests have no timeout yet, so an unreachable AI server can block the prompt.
