@@ -64,7 +64,7 @@ The same settings, and a few more, can be given as environment variables:
 
 | Variable | Meaning |
 |---|---|
-| `KOCHLOS_AI` | `anthropic`, `openai` or `off`. If unset, kochlos uses `anthropic` when `ANTHROPIC_API_KEY` is set, `openai` when `OPENAI_BASE_URL` is set, otherwise `off` |
+| `KOCHLOS_AI` | `anthropic`, `openai`, `torizon` or `off`. If unset, kochlos uses `anthropic` when `ANTHROPIC_API_KEY` is set, `openai` when `OPENAI_BASE_URL` is set, otherwise `torizon` when the device is paired with Torizon Cloud (see below), otherwise `off` |
 | `KOCHLOS_MODEL` | Model id. Default `claude-opus-5-5` for Anthropic, `local-model` for OpenAI |
 | `KOCHLOS_EFFORT` | How hard the model thinks: `none`, `low`, `medium` or `high`, for every request. If unset, kochlos picks per request (`none` to tell commands from natural language, `low` for translations, `medium` for error analysis). For OpenAI-compatible servers it sends `reasoning_effort` (and `enable_thinking: false` for `none`), which tames local thinking models such as Qwen3, gpt-oss and DeepSeek-R1. `default` sends no reasoning settings, for servers that reject them |
 | `KOCHLOS_LANG` | Language for all model prose (e.g. `English`, `Portuguese`, `French`; full names work more reliably than codes with small models). Applied to natural-language answers and error explanations. If unset, the language comes from your locale (`LC_ALL`, `LC_MESSAGES`, `LANG`), falling back to English. The language you type in does not change it |
@@ -81,6 +81,70 @@ The same settings, and a few more, can be given as environment variables:
 | `KOCHLOS_RC` | A bash file to source at startup (aliases, functions), default `~/.kochlosrc` (loaded if it exists). Empty: none. `~/.bash_aliases` is always sourced |
 | `KOCHLOS_TIMEOUT` | Seconds an AI request or web search may go without any data from the server before kochlos gives up, default `120`. Connecting gives up after 10 seconds (or this, if lower). Ctrl+C cancels a request at any point |
 | `KOCHLOS_HISTFILE` | History file, default `~/.kochlos_history`. Empty: no history file |
+
+### Torizon Cloud devices
+
+On a device paired with Torizon Cloud, the AI works with no setup, through the torizon-ai
+proxy: an OpenAI-compatible server that needs no API key or model, only the device's pairing
+credentials.
+
+The credentials are in `/var/sota/import`, which only root can reach (`/var/sota` is `0700`),
+while the shell runs as the login user. So the same binary also runs as a small root service,
+`kochlos --torizon-agent` (`kochlos-torizon.service`, installed by the PhobOS kochlos recipe).
+
+```mermaid
+flowchart LR
+    subgraph device["Device (PhobOS)"]
+        shell["kochlos shell<br/>login user (phobos)"]
+        subgraph root["root only: /var/sota is 0700"]
+            agent["kochlos --torizon-agent<br/>kochlos-torizon.service"]
+            sota[("/var/sota/import<br/>client.pem, pkey.pem<br/>root.crt, gateway.url")]
+        end
+    end
+    gateway["Torizon gateway<br/>dgw.torizon.io"]
+    subgraph server["Server (phobos.dev.br)"]
+        proxy["torizon-ai proxy<br/>port 8091"]
+        llm["OpenAI-compatible API<br/>UPSTREAM_URL"]
+    end
+
+    shell -- "Unix socket /run/kochlos/torizon.sock<br/>GET /pairing, POST /chat/completions" --> agent
+    sota -- "reads the keys" --> agent
+    agent -- "pairing check, mTLS (curl)" --> gateway
+    agent -- "HTTPS, keys as x-torizon-* headers" --> proxy
+    proxy -- "checks the keys again (cached 5 min)" --> gateway
+    proxy -- "server's Bearer key, device headers removed" --> llm
+    proxy -. "reply streamed back (SSE)" .-> agent
+    agent -. "reply streamed back" .-> shell
+
+    linkStyle 1,2,3,4 stroke:#d9822b,stroke-width:2px
+```
+
+The orange links carry the device keys: they stay with the root agent until it sends them, over
+HTTPS, to the proxy. The shell never reads them, and the AI server never receives them.
+
+The agent:
+
+- checks the pairing the same way as `curl --cert client.pem --key pkey.pem --cacert root.crt
+  "$(cat gateway.url)/director/targets.json"` (this needs `curl`), and caches the result for
+  5 minutes when paired and 30 seconds otherwise;
+- listens on `/run/kochlos/torizon.sock` (any local user may connect) and answers
+  `GET /pairing`;
+- forwards the shell's requests to the proxy with the four credential files as headers, and
+  streams the replies back. The proxy checks the credentials against the gateway again before
+  it forwards anything. The keys never leave the agent except towards the proxy.
+
+When no AI is configured (no `KOCHLOS_AI`, `ANTHROPIC_API_KEY` or `OPENAI_BASE_URL`), the
+shell asks the agent at startup. If the device is paired it uses the `torizon` backend;
+otherwise, or with no agent running, the AI stays off. `KOCHLOS_AI=torizon` forces this mode
+(and says why it is not available), `KOCHLOS_AI=off` turns it off.
+
+The agent's settings, as environment variables in the unit file:
+
+| Variable | Meaning |
+|---|---|
+| `TORIZON_AI_URL` | torizon-ai proxy, default `https://phobos.dev.br:8091/v1` |
+| `KOCHLOS_TORIZON_SOCK` | Socket path, default `/run/kochlos/torizon.sock` (the shell reads it too) |
+| `KOCHLOS_SOTA_DIR` | Credentials directory, default `/var/sota/import` |
 
 Examples:
 
@@ -118,18 +182,19 @@ The search words the AI chooses are sent to Brave. A search returns up to 5 page
 ✗ exit 2
   │ The directory /nope does not exist ...
   fix: ls /
-  Run it? [y/N]
+  Run it? [y/N/a(ll)]
 ~/project ❯ show disk usage of this folder # natural language
 ◆ Shows the size of each item in the current directory
   $ du -sh ./*
-  Run it? [y/N/e(dit)]
+  Run it? [y/N/e(dit)/a(ll)]
 ```
 
 - `!cmd` always runs the line as a command; `?text` always treats it as natural language.
 - `:why` asks the AI about the last command's output, even if the command succeeded.
 - `:auto on|off` runs the commands the AI proposes (natural-language steps and `fix:` lines) without asking first; Ctrl+C on a running command still stops the task. Off by default. `:anal on|off` turns automatic error analysis on or off. `:ctx on|off` controls whether the last command and its output (the whole of it if short, otherwise the lines matching your question plus the end) go along with natural-language requests, so you can ask "which of these is the biggest?" or "fix that". `:ctx show` prints the message a request would send right now (the earlier exchanges, the last command and its output); `:ctx show <request>` shows it for that request, since the lines kept from a long output depend on it, and `:ctx show all` adds the system prompt. `:web on|off` allows or stops web searches. `:think on|off` shows or hides the AI's reasoning while it thinks. `:clear` forgets the session context (the recent requests and answers sent along with new ones, and the last command), for when you change topic. `:ai` shows the backend. `:config` shows or changes the saved AI settings (see [Configure the AI](#configure-the-ai)). `:help` lists everything.
 - `exit`, `:quit` or Ctrl+D leaves. `exit N` makes kochlos exit with code N.
-- When you answer `e` to a suggested command, it is put on the prompt for you to edit.
+- When you answer `e` to a suggested command, it is put on the prompt for you to edit. Answering `a`
+  runs it and the rest of that request's commands without asking; the next request asks again.
 
 ### Arguments: a drop-in for bash
 
