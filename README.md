@@ -65,7 +65,7 @@ The same settings, and a few more, can be given as environment variables:
 | Variable | Meaning |
 |---|---|
 | `KOCHLOS_AI` | `anthropic`, `openai`, `torizon` or `off`. If unset, kochlos uses `anthropic` when `ANTHROPIC_API_KEY` is set, `openai` when `OPENAI_BASE_URL` is set, otherwise `torizon` when the device is paired with Torizon Cloud (see below), otherwise `off` |
-| `KOCHLOS_MODEL` | Model id. Default `claude-opus-5-5` for Anthropic, `local-model` for OpenAI |
+| `KOCHLOS_MODEL` | Model id. Default `claude-opus-5-5` for Anthropic, `local-model` for OpenAI. Ignored for Torizon: the torizon-ai proxy picks the model (shown as `torizon-ai`) |
 | `KOCHLOS_EFFORT` | How hard the model thinks: `none`, `low`, `medium` or `high`, for every request. If unset, kochlos picks per request (`none` to tell commands from natural language, `low` for translations, `medium` for error analysis). For OpenAI-compatible servers it sends `reasoning_effort` (and `enable_thinking: false` for `none`), which tames local thinking models such as Qwen3, gpt-oss and DeepSeek-R1. `default` sends no reasoning settings, for servers that reject them |
 | `KOCHLOS_LANG` | Language for all model prose (e.g. `English`, `Portuguese`, `French`; full names work more reliably than codes with small models). Applied to natural-language answers and error explanations. If unset, the language comes from your locale (`LC_ALL`, `LC_MESSAGES`, `LANG`), falling back to English. The language you type in does not change it |
 | `ANTHROPIC_API_KEY` | Claude API key |
