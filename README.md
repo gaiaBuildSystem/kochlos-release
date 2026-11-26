@@ -80,6 +80,7 @@ The same settings, and a few more, can be given as environment variables:
 | `KOCHLOS_WEB` | `0` turns off web search even with a key (toggle with `:web on\|off`) |
 | `KOCHLOS_RC` | A bash file to source at startup (aliases, functions), default `~/.kochlosrc` (loaded if it exists). Empty: none. `~/.bash_aliases` is always sourced |
 | `KOCHLOS_TIMEOUT` | Seconds an AI request or web search may go without any data from the server before kochlos gives up, default `120`. Connecting gives up after 10 seconds (or this, if lower). Ctrl+C cancels a request at any point |
+| `KOCHLOS_SUGGEST` | `1` shows history suggestions in gray while typing (toggle with `:suggest on\|off`). Off by default |
 | `KOCHLOS_HISTFILE` | History file, default `~/.kochlos_history`. Empty: no history file |
 
 ### Torizon Cloud devices
@@ -191,7 +192,7 @@ The search words the AI chooses are sent to Brave. A search returns up to 5 page
 
 - `!cmd` always runs the line as a command; `?text` always treats it as natural language.
 - `:why` asks the AI about the last command's output, even if the command succeeded.
-- `:auto on|off` runs the commands the AI proposes (natural-language steps and `fix:` lines) without asking first; Ctrl+C on a running command still stops the task. Off by default. `:anal on|off` turns automatic error analysis on or off. `:ctx on|off` controls whether the last command and its output (the whole of it if short, otherwise the lines matching your question plus the end) go along with natural-language requests, so you can ask "which of these is the biggest?" or "fix that". `:ctx show` prints the message a request would send right now (the earlier exchanges, the last command and its output); `:ctx show <request>` shows it for that request, since the lines kept from a long output depend on it, and `:ctx show all` adds the system prompt. `:web on|off` allows or stops web searches. `:think on|off` shows or hides the AI's reasoning while it thinks. `:clear` forgets the session context (the recent requests and answers sent along with new ones, and the last command), for when you change topic. `:ai` shows the backend. `:config` shows or changes the saved AI settings (see [Configure the AI](#configure-the-ai)). `:help` lists everything.
+- `:auto on|off` runs the commands the AI proposes (natural-language steps and `fix:` lines) without asking first; Ctrl+C on a running command still stops the task. Off by default. `:anal on|off` turns automatic error analysis on or off. `:ctx on|off` controls whether the last command and its output (the whole of it if short, otherwise the lines matching your question plus the end) go along with natural-language requests, so you can ask "which of these is the biggest?" or "fix that". `:ctx show` prints the message a request would send right now (the earlier exchanges, the last command and its output); `:ctx show <request>` shows it for that request, since the lines kept from a long output depend on it, and `:ctx show all` adds the system prompt. `:web on|off` allows or stops web searches. `:think on|off` shows or hides the AI's reasoning while it thinks. `:suggest on|off` shows or hides history suggestions while typing. `:clear` forgets the session context (the recent requests and answers sent along with new ones, and the last command), for when you change topic. `:ai` shows the backend. `:config` shows or changes the saved AI settings (see [Configure the AI](#configure-the-ai)). `:help` lists everything.
 - `exit`, `:quit` or Ctrl+D leaves. `exit N` makes kochlos exit with code N.
 - When you answer `e` to a suggested command, it is put on the prompt for you to edit. Answering `a`
   runs it and the rest of that request's commands without asking; the next request asks again.
@@ -233,7 +234,9 @@ The prompt has its own line editor with the usual readline (emacs) keys:
 | Left/Right, Ctrl+B/F | move one character |
 | Ctrl+Left/Right, Alt+B/F | move one word |
 | Home/End, Ctrl+A/E | start/end of line |
-| Up/Down, Ctrl+P/N | previous/next history entry |
+| Up/Down, Ctrl+P/N | previous/next history entry; with text typed, only entries starting with it |
+| Right, End, Ctrl+F/E | at the end of the line, accept the gray suggestion |
+| Ctrl+Right, Alt+F | at the end of the line, accept the next word of the suggestion |
 | Ctrl+R | search the history backwards (Ctrl+R again for older matches, Ctrl+G cancels) |
 | Tab | complete; with several matches, opens a menu to pick one (see below) |
 | Backspace, Delete, Ctrl+D | delete a character (Ctrl+D on an empty line leaves) |
@@ -245,6 +248,19 @@ The prompt has its own line editor with the usual readline (emacs) keys:
 History is saved in `~/.kochlos_history` (the last 1000 lines; set `KOCHLOS_HISTFILE` to
 use another file, or to an empty value to keep history in memory only). Commands you
 run from an AI suggestion are added too. Lines starting with a space are not saved.
+
+Up/Down step through only the entries starting with what you typed (each command once,
+newest first).
+
+While you type a kochlos `:command`, the rest of it is shown in gray after the cursor
+(`:sug` shows `gest`): what Tab would insert, or the part all the matches share.
+
+With history suggestions on (`:suggest on`, or `KOCHLOS_SUGGEST=1` in the
+environment or saved with `:config set KOCHLOS_SUGGEST 1`), the latest history entry that
+starts with the line is shown in gray instead, like PowerShell's PSReadLine
+or fish: Right or End accepts it, Ctrl+Right/Alt+F one word of it, and anything else just
+keeps typing. They are off by default because they put old commands on the screen without
+being asked, a token or password you once typed included.
 
 ### Tab completion
 
