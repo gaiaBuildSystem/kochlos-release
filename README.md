@@ -78,6 +78,7 @@ The same settings, and a few more, can be given as environment variables:
 | `BRAVE_API_KEY` | Brave Search API key; enables web search. Unset: the AI is told it cannot search and to say when it is not sure |
 | `KOCHLOS_THINK` | `0` stops showing the AI's reasoning while it thinks (toggle with `:think on\|off`). On by default |
 | `KOCHLOS_WEB` | `0` turns off web search even with a key (toggle with `:web on\|off`) |
+| `KOCHLOS_MCP` | `0` stops the AI from using MCP tools (toggle with `:mcp on\|off`, or save it with `:config set KOCHLOS_MCP 0`); `KOCHLOS_MCP_CONFIG` is the MCP servers file, default `mcp.json` next to the config file |
 | `KOCHLOS_RC` | A bash file to source at startup (aliases, functions), default `~/.kochlosrc` (loaded if it exists). Empty: none. `~/.bash_aliases` is always sourced |
 | `KOCHLOS_TIMEOUT` | Seconds an AI request or web search may go without any data from the server before kochlos gives up, default `120`. Connecting gives up after 10 seconds (or this, if lower). Ctrl+C cancels a request at any point |
 | `KOCHLOS_SUGGEST` | `1` shows history suggestions in gray while typing (toggle with `:suggest on\|off`). Off by default |
@@ -176,6 +177,73 @@ export BRAVE_API_KEY=...
 
 The search words the AI chooses are sent to Brave. A search returns up to 5 pages and about 4,096 tokens of content.
 
+### External tools (MCP servers)
+
+The AI can call the tools of [MCP](https://modelcontextprotocol.io) servers: issue trackers, databases,
+cloud APIs, anything with an MCP server. Add one from inside kochlos:
+
+```
+:mcp add github https://api.githubcopilot.com/mcp/ -H 'Authorization: Bearer ${GITHUB_TOKEN}'
+:mcp add -e API_KEY=... fs -- npx -y @modelcontextprotocol/server-filesystem /home/me
+:mcp add-json time '{"command": "uvx", "args": ["mcp-server-time"]}'
+:mcp import ~/.config/Claude/claude_desktop_config.json
+```
+
+A URL is a remote server (streamable HTTP, with `-H` headers); anything after `--` is a local server that
+kochlos runs as a child process (stdio, with `-e` environment variables). `add-json` takes the JSON
+snippet from a server's README as is, and `import` copies the servers of a Claude Desktop, Claude Code
+(`.mcp.json`), Cursor or VS Code (`mcp.json`) config. A server starts at once, so you see right away
+how many tools it has or why it failed.
+
+| Command | Action |
+|---|---|
+| `:mcp` | list the servers, their state and their number of tools |
+| `:mcp tools [NAME]` | list the tools |
+| `:mcp describe NAME TEXT` | say what the server is for, to help the AI pick its tools (no text: remove it) |
+| `:mcp remove NAME` | remove a server |
+| `:mcp enable NAME`, `:mcp disable NAME` | start it again / keep it off without removing it |
+| `:mcp restart [NAME]` | restart one or all (a failed server stays off until then) |
+| `:mcp on\|off` | let the AI use the tools or not (`KOCHLOS_MCP=0`, in the environment or saved with `:config set`, starts with it off) |
+
+The servers are saved in `mcp.json` next to the config file (`~/.config/kochlos/mcp.json`, mode 0600;
+`KOCHLOS_MCP_CONFIG` picks another file), in the usual `{"mcpServers": {...}}` format, so you can also
+edit it by hand:
+
+```json
+{
+  "mcpServers": {
+    "fs": { "command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem", "/home/me"] },
+    "github": {
+      "type": "http",
+      "url": "https://api.githubcopilot.com/mcp/",
+      "headers": { "Authorization": "Bearer ${GITHUB_TOKEN}" },
+      "description": "our company's GitHub: repos, issues and PRs of the team",
+      "confirm": ["create_issue", "merge_pull_request"]
+    }
+  }
+}
+```
+
+- `${VAR}` and `${VAR:-default}` in `command`, `args`, `env`, `url` and `headers` come from the
+  environment, so tokens need not be written in the file.
+- The AI is shown each tool (`server.tool`, its description and arguments), grouped by server, and
+  picks one when its description covers the request, before a web search or a command. Each server's
+  group also has your `description` of it (`:mcp describe`), which weighs most, and the `instructions`
+  the server sends when it starts. When the AI searches the web for something a server should answer,
+  describe the server. It calls a tool by replying
+  `{"tool": "github.get_issue", "arguments": {...}}`. A tool runs in its server, not in your shell,
+  so calls run without asking; each is shown as `⚙ server.tool {arguments}`. You are asked first
+  (`Call it? [y/N/a(ll)]`) only for the tools the server marks destructive (`destructiveHint`) and those
+  the server's `confirm` lists (`["*"]`: all of them), unless `:auto` is on. `autoApprove` lists tools
+  that never ask, even destructive ones. The result is saved as a step the AI can search, like a command's output.
+- Servers start with the first natural-language request (all at once), then keep running until kochlos
+  exits. A local server runs in its own process group, so Ctrl+C at the prompt does not kill it; Ctrl+C
+  during a call cancels the call. Its stderr is kept only to say why it failed.
+- Not supported: the old HTTP+SSE transport (use the server's streamable HTTP URL, often ending in
+  `/mcp`), OAuth sign-in (pass a token as a header), and MCP prompts, resources and sampling.
+- Every tool adds to the system prompt. With small local models, keep only the servers you need
+  (`:mcp disable NAME`).
+
 ## Use
 
 ```
@@ -192,7 +260,7 @@ The search words the AI chooses are sent to Brave. A search returns up to 5 page
 
 - `!cmd` always runs the line as a command; `?text` always treats it as natural language.
 - `:why` asks the AI about the last command's output, even if the command succeeded.
-- `:auto on|off` runs the commands the AI proposes (natural-language steps and `fix:` lines) without asking first; Ctrl+C on a running command still stops the task. Off by default. `:anal on|off` turns automatic error analysis on or off. `:ctx on|off` controls whether the last command and its output (the whole of it if short, otherwise the lines matching your question plus the end) go along with natural-language requests, so you can ask "which of these is the biggest?" or "fix that". `:ctx show` prints the message a request would send right now (the earlier exchanges, the last command and its output); `:ctx show <request>` shows it for that request, since the lines kept from a long output depend on it, and `:ctx show all` adds the system prompt. `:web on|off` allows or stops web searches. `:think on|off` shows or hides the AI's reasoning while it thinks. `:suggest on|off` shows or hides history suggestions while typing. `:clear` forgets the session context (the recent requests and answers sent along with new ones, and the last command), for when you change topic. `:ai` shows the backend. `:config` shows or changes the saved AI settings (see [Configure the AI](#configure-the-ai)). `:help` lists everything.
+- `:auto on|off` runs the commands the AI proposes (natural-language steps and `fix:` lines) without asking first; Ctrl+C on a running command still stops the task. Off by default. `:anal on|off` turns automatic error analysis on or off. `:ctx on|off` controls whether the last command and its output (the whole of it if short, otherwise the lines matching your question plus the end) go along with natural-language requests, so you can ask "which of these is the biggest?" or "fix that". `:ctx show` prints the message a request would send right now (the earlier exchanges, the last command and its output); `:ctx show <request>` shows it for that request, since the lines kept from a long output depend on it, and `:ctx show all` adds the system prompt. `:web on|off` allows or stops web searches. `:think on|off` shows or hides the AI's reasoning while it thinks. `:suggest on|off` shows or hides history suggestions while typing. `:clear` forgets the session context (the recent requests and answers sent along with new ones, and the last command), for when you change topic. `:ai` shows the backend. `:config` shows or changes the saved AI settings (see [Configure the AI](#configure-the-ai)). `:mcp` manages the MCP servers whose tools the AI may call (see [External tools](#external-tools-mcp-servers)). `:update` installs the latest release (see [Update](#update)). `:help` lists everything.
 - `exit`, `:quit` or Ctrl+D leaves. `exit N` makes kochlos exit with code N.
 - When you answer `e` to a suggested command, it is put on the prompt for you to edit. Answering `a`
   runs it and the rest of that request's commands without asking; the next request asks again.
@@ -224,6 +292,25 @@ That makes it safe as a login shell (`chsh -s /path/to/kochlos`, after adding it
 - When the terminal closes or the connection drops (SIGHUP), or on SIGTERM, kochlos hangs up
   the bash session and the command it runs, and removes its output files.
 - A login session runs `~/.bash_logout` when it ends: `exit`, Ctrl+D, `:quit` or a hangup.
+
+### Update
+
+`:update` installs the latest release from
+[kochlos-release](https://github.com/gaiaBuildSystem/kochlos-release/releases). Each release is
+tagged with the commit hash it was built from, the same hash `kochlos --version` prints, so
+kochlos can tell whether a newer one exists. It then:
+
+1. downloads the binary for this CPU (`kochlos.amd64`, `kochlos.arm64`, `kochlos.riscv64`) and
+   checks it against the sha256 digest GitHub publishes for it;
+2. writes it next to the running binary as `<binary>.new` and runs it once with `--version`, so
+   a binary that does not start never replaces your login shell;
+3. renames the running binary to `<binary>.old` and the new one into its place.
+
+Restart the terminal to use the new version (the running session keeps the old one). To go back,
+move `<binary>.old` over `<binary>`. A build that is not a published release (`-dirty`, `dev`, or
+an unreleased commit) may be newer than the latest release, so kochlos asks before replacing it.
+If kochlos cannot write next to its binary (`/usr/local/bin`, say), it saves the new one in
+`$TMPDIR` (default `/tmp`) and prints the `sudo` commands that install it.
 
 ### Line editing and history
 
