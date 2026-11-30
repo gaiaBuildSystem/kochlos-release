@@ -78,6 +78,7 @@ The same settings, and a few more, can be given as environment variables:
 | `BRAVE_API_KEY` | Brave Search API key; enables web search. Unset: the AI is told it cannot search and to say when it is not sure |
 | `KOCHLOS_THINK` | `0` stops showing the AI's reasoning while it thinks (toggle with `:think on\|off`). On by default |
 | `KOCHLOS_WEB` | `0` turns off web search even with a key (toggle with `:web on\|off`) |
+| `KOCHLOS_SKILLS_DIR` | your skills folder, default `skills/` next to the config file; the system's is `/usr/share/kochlos/skills` (`KOCHLOS_SYSTEM_SKILLS_DIR`) (see [Skills](#skills)) |
 | `KOCHLOS_MCP` | `0` stops the AI from using MCP tools (toggle with `:mcp on\|off`, or save it with `:config set KOCHLOS_MCP 0`); `KOCHLOS_MCP_CONFIG` is the MCP servers file, default `mcp.json` next to the config file |
 | `KOCHLOS_RC` | A bash file to source at startup (aliases, functions), default `~/.kochlosrc` (loaded if it exists). Empty: none. `~/.bash_aliases` is always sourced |
 | `KOCHLOS_TIMEOUT` | Seconds an AI request or web search may go without any data from the server before kochlos gives up, default `120`. Connecting gives up after 10 seconds (or this, if lower). Ctrl+C cancels a request at any point |
@@ -205,9 +206,13 @@ how many tools it has or why it failed.
 | `:mcp restart [NAME]` | restart one or all (a failed server stays off until then) |
 | `:mcp on\|off` | let the AI use the tools or not (`KOCHLOS_MCP=0`, in the environment or saved with `:config set`, starts with it off) |
 
-The servers are saved in `mcp.json` next to the config file (`~/.config/kochlos/mcp.json`, mode 0600;
-`KOCHLOS_MCP_CONFIG` picks another file), in the usual `{"mcpServers": {...}}` format, so you can also
-edit it by hand:
+The servers come from two files, both in the usual `{"mcpServers": {...}}` format:
+
+- `/usr/share/kochlos/mcp.json`: the system's servers, shipped with the OS image. kochlos never writes
+  this file. `KOCHLOS_SYSTEM_MCP_CONFIG` picks another file.
+- `~/.config/kochlos/mcp.json`: your servers, next to the config file, mode 0600.
+  `KOCHLOS_MCP_CONFIG` picks another file. `:mcp add` and the other `:mcp` commands only write this file,
+  and you can also edit it by hand:
 
 ```json
 {
@@ -223,6 +228,19 @@ edit it by hand:
   }
 }
 ```
+
+`:mcp` shows which file each server comes from (`system`, `yours`, or `yours*` for your changes to a
+system server).
+
+- **Replacing a system server:** a server of yours with the same name as a system server, and with a
+  `command` or `url`, replaces it completely.
+- **Changing a system server:** an entry of yours with neither a `command` nor a `url` changes only the
+  settings it lists. For a system server, `:mcp disable` and `:mcp describe` write such an entry, for
+  example `"fs": {"disabled": true}`.
+- **Removing:** `:mcp remove` deletes only your entry, and the system's is used again. A system server
+  cannot be removed; `:mcp disable` turns it off for you.
+- **Secrets:** the system file is readable by every user, so do not put tokens in it. Use `${VAR}`
+  references instead, which are filled in from each user's environment.
 
 - `${VAR}` and `${VAR:-default}` in `command`, `args`, `env`, `url` and `headers` come from the
   environment, so tokens need not be written in the file.
@@ -243,6 +261,55 @@ edit it by hand:
   `/mcp`), OAuth sign-in (pass a token as a header), and MCP prompts, resources and sampling.
 - Every tool adds to the system prompt. With small local models, keep only the servers you need
   (`:mcp disable NAME`).
+
+### Skills
+
+A skill is a set of instructions you save for one kind of task, such as how to deploy to your boards or
+how your team formats a report. The AI follows a skill when a request fits it. Skills come from two
+folders:
+
+- `/usr/share/kochlos/skills/`: the system's skills, shipped with the OS image.
+  `KOCHLOS_SYSTEM_SKILLS_DIR` picks another folder.
+- `~/.config/kochlos/skills/`: your own skills, next to the config file. `KOCHLOS_SKILLS_DIR` picks
+  another folder.
+
+If one of your skills has the same name as a system skill, yours replaces it. Each skill is a folder with
+a `SKILL.md` (the Agent Skills layout), or a single `<name>.md` file:
+
+```
+~/.config/kochlos/skills/
+  deploy-torizon/
+    SKILL.md        the instructions
+    reference.md    more files the instructions can point to
+  disk-report.md
+```
+
+`SKILL.md` starts with a front matter that names the skill and says when to use it:
+
+```markdown
+---
+name: deploy-torizon
+description: Build and deploy an app to a Torizon device with torizoncore-builder.
+---
+# Steps
+1. ...
+```
+
+Without a front matter, the name comes from the folder or file name, and the description is the first
+line of text.
+
+- `:skills` lists the skills and shows which folder each one comes from. `:skills show NAME` prints one. `:ctx show all` shows them in the
+  system prompt.
+- Every skill's instructions go in the system prompt of every request, so the AI always has them.
+  It follows the skill that fits the request, even when the request does not name it.
+- A skill's other files are listed under it with their full paths, but their contents are not sent.
+  The AI reads one when the instructions call for it, by replying `{"skill": "<name>", "file": "<path>"}`.
+  This runs without asking you and is shown as `✦ skill <name>: <file>`. Only files inside the skill's
+  folder can be read this way.
+- Skill instructions can take up to 48 KB of the system prompt. Skills past that limit are listed by
+  name and description only, and the AI loads one (`{"skill": "<name>"}`) when its description fits.
+  With small local models, keep skills short.
+- Both folders are read again for each request, so a new or edited skill applies at once, with no restart.
 
 ## Use
 
