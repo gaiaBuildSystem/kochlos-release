@@ -83,6 +83,7 @@ The same settings, and a few more, can be given as environment variables:
 | `KOCHLOS_RC` | A bash file to source at startup (aliases, functions), default `~/.kochlosrc` (loaded if it exists). Empty: none. `~/.bash_aliases` is always sourced |
 | `KOCHLOS_TIMEOUT` | Seconds an AI request or web search may go without any data from the server before kochlos gives up, default `120`. Connecting gives up after 10 seconds (or this, if lower). Ctrl+C cancels a request at any point |
 | `KOCHLOS_SUGGEST` | `1` shows history suggestions in gray while typing (toggle with `:suggest on\|off`). Off by default |
+| `KOCHLOS_LOG` | A file (e.g. `~/kochlos.log`) that each AI step is appended to: backend, model, URL, stop reason, the raw reply, native tool calls the server sent, how the reply was parsed and whether broken JSON was sent back. For debugging replies kochlos gets wrong; nothing is shown on screen. Unset: no log. Can also be set with `:config set KOCHLOS_LOG ~/kochlos.log`. The file may hold command output: it is created with mode 0600 |
 | `KOCHLOS_HISTFILE` | History file, default `~/.kochlos_history`. Empty: no history file |
 
 ### Torizon Cloud devices
