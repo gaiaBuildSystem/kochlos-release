@@ -5,13 +5,13 @@
 A shell you type into. Every line is classified as a **command** or **natural
 language**:
 
-- **Commands** run in a persistent bash session on a pseudo-terminal, so
+- **Commands** run in a persistent bash (or [zsh or xonsh](#choosing-the-shell-bash-zsh-or-xonsh)) session on a pseudo-terminal, so
   interactive programs (vim, less, top, ssh, sudo prompts, Ctrl+C) work. The
   output is shown live and also captured. When a command fails, the output is
   sent to an AI model, which explains the error and can suggest a fix you can run
   with one keypress.
-- **Natural language**, in any human language, is turned into a bash command by
-  the AI. The command is shown first, and runs only if you answer `y` (`e` lets
+- **Natural language**, in any human language, is turned into a command by
+  the AI, in the syntax of the session's shell. The command is shown first, and runs only if you answer `y` (`e` lets
   you type a corrected version). Its output then goes back to the AI, which
   either suggests the next command (again asking you first) or gives a final
   answer. This repeats until the task is done, you answer `n`, you press Ctrl+C
@@ -80,9 +80,11 @@ The same settings, and a few more, can be given as environment variables:
 | `KOCHLOS_WEB` | `0` turns off web search even with a key (toggle with `:web on\|off`) |
 | `KOCHLOS_SKILLS_DIR` | your skills folder, default `skills/` next to the config file; the system's is `/usr/share/kochlos/skills` (`KOCHLOS_SYSTEM_SKILLS_DIR`) (see [Skills](#skills)) |
 | `KOCHLOS_MCP` | `0` stops the AI from using MCP tools (toggle with `:mcp on\|off`, or save it with `:config set KOCHLOS_MCP 0`); `KOCHLOS_MCP_CONFIG` is the MCP servers file, default `mcp.json` next to the config file |
-| `KOCHLOS_RC` | A bash file to source at startup (aliases, functions), default `~/.kochlosrc` (loaded if it exists). Empty: none. `~/.bash_aliases` is always sourced |
+| `KOCHLOS_SHELL` | The shell the session runs in: `bash` (default), `zsh` or `xonsh`, or a path to one of them. Can be saved with `:config set KOCHLOS_SHELL zsh`; it applies from the next start (see [Choosing the shell](#choosing-the-shell-bash-zsh-or-xonsh)) |
+| `KOCHLOS_RC` | bash sessions only: a bash file to source at startup (aliases, functions), default `~/.kochlosrc` (loaded if it exists). Empty: none. `~/.bash_aliases` is always sourced |
 | `KOCHLOS_TIMEOUT` | Seconds an AI request or web search may go without any data from the server before kochlos gives up, default `120`. Connecting gives up after 10 seconds (or this, if lower). Ctrl+C cancels a request at any point |
 | `KOCHLOS_SUGGEST` | `1` shows history suggestions in gray while typing (toggle with `:suggest on\|off`). Off by default |
+| `KOCHLOS_DEBUG` | `1` shows debugging details on screen, such as the arguments of each MCP tool call (without it only the tool's name is shown, unless kochlos asks you to approve the call). Unset or `0`: off |
 | `KOCHLOS_LOG` | A file (e.g. `~/kochlos.log`) that each AI step is appended to: backend, model, URL, stop reason, the raw reply, native tool calls the server sent, how the reply was parsed and whether broken JSON was sent back. For debugging replies kochlos gets wrong; nothing is shown on screen. Unset: no log. Can also be set with `:config set KOCHLOS_LOG ~/kochlos.log`. The file may hold command output: it is created with mode 0600 |
 | `KOCHLOS_HISTFILE` | History file, default `~/.kochlos_history`. Empty: no history file |
 
@@ -333,6 +335,54 @@ line of text.
 - When you answer `e` to a suggested command, it is put on the prompt for you to edit. Answering `a`
   runs it and the rest of that request's commands without asking; the next request asks again.
 
+### Choosing the shell: bash, zsh or xonsh
+
+Commands run in bash by default; `KOCHLOS_SHELL` picks zsh or xonsh instead. A value that is none of
+the three falls back to bash, with a warning.
+
+#### zsh
+
+Set `KOCHLOS_SHELL=zsh` (in the environment, or with
+`:config set KOCHLOS_SHELL zsh`) to run commands in zsh. A path works too
+(`KOCHLOS_SHELL=/usr/local/bin/zsh`). The banner then shows `shell: zsh`. In a zsh session:
+
+- Lines are zsh: its syntax, options and globbing apply, and what you define stays for the rest of
+  the session.
+- zsh reads the files an interactive zsh reads, in the same order: `/etc/zshenv` and `~/.zshenv`, then
+  for a login session (`-l`, or argv[0] starting with `-`) `zprofile`, then `zshrc`, then for a login session
+  `zlogin`, and `zlogout` when the session ends. The user files are in `$ZDOTDIR` (default `$HOME`), the
+  system ones in `/etc/zsh` or `/etc`. zsh is not interactive here, so a `.zshrc` that needs the line
+  editor (prompt themes, key bindings) may print warnings. Those parts have no effect anyway, since
+  kochlos draws the prompt and edits the line. `~/.kochlosrc` and `~/.bash_aliases` are bash files and
+  are not read.
+- Tab completes commands (also after `sudo`, `env`, `nohup` and the like), file names, directories after
+  `cd`, `$VARIABLES` and `~user`. zsh's own completion system needs the line editor, so command-specific
+  completions (`git che`) are not available yet.
+- The AI is told the shell is zsh and where its syntax differs from bash.
+- If zsh is missing or does not start, kochlos says so and uses bash.
+
+#### xonsh
+
+Set `KOCHLOS_SHELL=xonsh` (in the environment, or with
+`:config set KOCHLOS_SHELL xonsh`) to run commands in [xonsh](https://xon.sh). A path
+works too (`KOCHLOS_SHELL=~/.local/bin/xonsh`). The banner then shows `shell: xonsh`. In a
+xonsh session:
+
+- Lines are xonsh: shell commands and Python both work, and variables, aliases and
+  functions you define stay for the rest of the session (`x = 21`, then `print(x * 2)`).
+- xonsh reads its usual rc files at startup (`$XONSHRC` and `$XONSHRC_DIR`: `/etc/xonsh/xonshrc`,
+  `~/.config/xonsh/rc.xsh`, `~/.xonshrc`, the `rc.d` folders). `~/.kochlosrc` and `~/.bash_aliases` are
+  bash files and are not read. A slow rc file makes kochlos start slowly, as it would make xonsh.
+- A login session (`-l`, or argv[0] starting with `-`) first runs `/etc/profile` and `~/.profile`
+  in bash and takes the environment they leave (`PATH` and so on), so the system's login setup still
+  applies. `~/.bash_logout` is not run.
+- Tab completion comes from xonsh's own completer, as in xonsh itself.
+- The AI is told the shell is xonsh and writes its commands in xonsh syntax.
+- If xonsh is missing or does not start, kochlos says so and uses bash.
+
+Only the prompt uses the chosen shell. `kochlos -c`, scripts and piped input still go to bash (see
+below), because `ssh host cmd`, `scp` and `rsync` run the login shell that way and expect POSIX syntax.
+
 ### Arguments: a drop-in for bash
 
 kochlos only starts its prompt when it is run as an interactive shell: with no arguments on a
@@ -354,12 +404,12 @@ That makes it safe as a login shell (`chsh -s /path/to/kochlos`, after adding it
 `/etc/shells`): `ssh host cmd`, `scp`, editor remote helpers and `make` keep working. Use
 `kochlos -i` to get the prompt even when stdin is not a terminal. Also, for a login shell:
 
-- If kochlos cannot start its bash session, or crashes, it restores the terminal and replaces
+- If kochlos cannot start its shell session, or crashes, it restores the terminal and replaces
   itself with plain bash (a login bash if it was one), so the session goes on.
 - An AI server that is down or stalls cannot freeze the prompt (see `KOCHLOS_TIMEOUT`).
 - When the terminal closes or the connection drops (SIGHUP), or on SIGTERM, kochlos hangs up
-  the bash session and the command it runs, and removes its output files.
-- A login session runs `~/.bash_logout` when it ends: `exit`, Ctrl+D, `:quit` or a hangup.
+  the shell session and the command it runs, and removes its output files.
+- A login bash session runs `~/.bash_logout` when it ends: `exit`, Ctrl+D, `:quit` or a hangup.
 
 ### Update
 
@@ -436,13 +486,18 @@ key closes the menu and goes on editing (so `/` after a directory continues into
 Long menus scroll. Descriptions that some completions provide (docker, gh, kubectl,
 podman and other cobra-based tools) are shown next to the matches but not inserted.
 
+In a zsh session completion is simpler: see [Choosing the shell](#choosing-the-shell-bash-zsh-or-xonsh).
+In a xonsh session the matches come from xonsh's completer, already quoted the way xonsh quotes them.
+Matches that start with what you typed are listed first; xonsh's looser matches are only listed when
+there are none.
+
 After `:`, Tab completes kochlos's own commands. Lines starting with `?`
 are not completed.
 
 ### How a line is classified
 
-1. If the first word is not an alias, function, builtin or program in the shell (`type -t`), the
-   line is natural language. This also catches typos such as `gti status`, which the AI corrects.
+1. If the first word is not an alias, function, builtin or program in the shell (`type -t`; in
+   zsh, `whence -w`; in xonsh, an alias, program, Python keyword or Python name), the line is natural language. This also catches typos such as `gti status`, which the AI corrects.
 2. If it is a known command and the line has flags, pipes, redirections, `$`
    and so on, or three words or fewer, it is a command.
 3. Otherwise, for example `find all the big files in my home`, the AI decides. kochlos never asks the AI
@@ -465,6 +520,16 @@ command). The AI's lookups read these files (`src/inspect.zig`). Web searches (`
 as a new step. A task's files are
 deleted when it ends, and the directory when kochlos exits. While a command runs, kochlos keeps the terminal in raw mode and forwards keystrokes to it. Window resizes are passed on to the PTY.
 
+zsh is run the same way (`zsh -s`, with the same command wrapper); what differs between the two shells
+(startup files, the command lookup, tab completion, what the AI is told) is in `src/dialect.zig`,
+`src/shell.zig` and `src/complete.zig`.
+
+xonsh reads all of its input before it runs any of it, so it cannot be fed commands that way.
+For a xonsh session kochlos starts `xonsh --no-rc -c` with a small driver
+([`src/xonsh_driver.py`](src/xonsh_driver.py)) that runs inside xonsh. It reads length-prefixed requests
+from the pipe (start up, run a command, what is this word, complete this line), runs each command with
+`execx` and the PTY as its stdin, and answers on the same control pipe in the same format.
+
 ## Limitations
 
 - A slow completion function (for example one that queries a remote host) blocks the prompt until it
@@ -472,6 +537,6 @@ deleted when it ends, and the directory when kochlos exits. While a command runs
 - Double-width characters (CJK, most emoji) can misplace the cursor while editing.
 - Anything you type while a command is still running goes to that command, as
   keystrokes. In a normal shell it would wait and appear at the next prompt.
-- Ctrl+Z is disabled, because bash has no job control here and a stopped command would hang the session.
+- Ctrl+Z is disabled, because the shell has no job control here and a stopped command would hang the session.
 - Your `~/.bashrc` is not loaded, because most `.bashrc` files exit early in non-interactive shells. Put
   aliases in `~/.kochlosrc` or `~/.bash_aliases`.
