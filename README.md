@@ -39,15 +39,16 @@ zig build -Doptimize=ReleaseSmall -Dtarget=arm-linux-musleabihf   # 32-bit ARM -
 
 ## Configure the AI
 
-The easiest way is from inside kochlos: run `:config setup`. It asks for the backend
+The easiest way is from inside kochlos: run `:ai setup`. It asks for the backend
 (Claude API, an OpenAI-compatible server, or none), the API key (typed without echo), the base
 URL, the model and an optional Brave key, then saves them and switches the AI on at once.
 Ctrl+C at any question cancels without changing anything.
 
 | Command | Action |
 |---|---|
+| `:ai` | show the AI backend and model (and the token usage, with torizon-ai) |
+| `:ai setup` | set up the AI step by step and save |
 | `:config` | show every setting, where it comes from (`env` or `file`), with keys shown as `********` |
-| `:config setup` | set up the AI step by step and save |
 | `:config set NAME [value]` | save one setting; without a value it is asked for (keys without echo) |
 | `:config unset NAME` | remove a saved setting |
 
