@@ -65,7 +65,7 @@ The same settings, and a few more, can be given as environment variables:
 
 | Variable | Meaning |
 |---|---|
-| `KOCHLOS_AI` | `anthropic`, `openai`, `torizon` or `off`. If unset, kochlos uses `anthropic` when `ANTHROPIC_API_KEY` is set, `openai` when `OPENAI_BASE_URL` is set, otherwise `torizon` when the device is paired with Torizon Cloud (see below), otherwise `off` |
+| `KOCHLOS_AI` | `anthropic`, `openai`, `torizon` or `off`. If unset, kochlos uses `torizon` when `KOCHLOS_TORIZON_CREDENTIALS_PATH` is set, `anthropic` when `ANTHROPIC_API_KEY` is set, `openai` when `OPENAI_BASE_URL` is set, otherwise `torizon` when the device is paired with Torizon Cloud (see below), otherwise `off` |
 | `KOCHLOS_MODEL` | Model id. Default `claude-opus-5-5` for Anthropic, `local-model` for OpenAI. Ignored for Torizon: the torizon-ai proxy picks the model (shown as `torizon-ai`) |
 | `KOCHLOS_EFFORT` | How hard the model thinks: `none`, `low`, `medium` or `high`, for every request. If unset, kochlos picks per request (`none` to tell commands from natural language, `low` for translations, `medium` for error analysis). For OpenAI-compatible servers it sends `reasoning_effort` (and `enable_thinking: false` for `none`), which tames local thinking models such as Qwen3, gpt-oss and DeepSeek-R1. `default` sends no reasoning settings, for servers that reject them |
 | `KOCHLOS_LANG` | Language for all model prose (e.g. `English`, `Portuguese`, `French`; full names work more reliably than codes with small models). Applied to natural-language answers and error explanations. If unset, the language comes from your locale (`LC_ALL`, `LC_MESSAGES`, `LANG`), falling back to English. The language you type in does not change it |
@@ -152,6 +152,22 @@ The agent's settings, as environment variables in the unit file:
 | `TORIZON_AI_URL` | torizon-ai proxy, default `https://phobos.dev.br:8091/v1` |
 | `KOCHLOS_TORIZON_SOCK` | Socket path, default `/run/kochlos/torizon.sock` (the shell reads it too) |
 | `KOCHLOS_SOTA_DIR` | Credentials directory, default `/var/sota/import` |
+
+### Torizon Cloud account credentials (no paired device)
+
+Without a paired device, the torizon backend can use a Torizon Cloud account instead: set
+`KOCHLOS_TORIZON_CREDENTIALS_PATH` (in the environment or with `:ai setup` / `:config set`) to the
+account's `credentials.zip`, the folder it was extracted to, or just its `treehub.json` or
+`provision.json`. When it is set, the AI calls use it, with no agent.
+
+kochlos reads the zip in memory each time it starts (nothing is extracted) and takes only the
+OAuth2 client: client id, client secret and token endpoint, from `treehub.json`, else
+`provision.json`. The other entries are not even decompressed; `targets.sec`, the account's update
+signing key, never leaves the machine. The three values go straight to the proxy
+(`TORIZON_AI_URL`, default `https://phobos.dev.br:8091/v1`) as `x-torizon-oauth-*` headers. The
+proxy checks them with the Torizon Cloud login server (an OAuth2 client credentials grant) before
+it forwards anything, and keeps neither the secret nor the token. Token usage (`:ai`) is counted
+per account.
 
 Examples:
 
