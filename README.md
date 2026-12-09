@@ -55,7 +55,7 @@ Ctrl+C at any question cancels without changing anything.
 The settings are saved in `~/.config/kochlos/config` (or `$XDG_CONFIG_HOME/kochlos/config`;
 set `KOCHLOS_CONFIG` to use another file), with mode 0600 since it holds API keys. It contains
 `NAME=value` lines using the variable names below: `KOCHLOS_AI`, `KOCHLOS_MODEL`,
-`KOCHLOS_EFFORT`, `KOCHLOS_LANG`, `ANTHROPIC_API_KEY`, `ANTHROPIC_BASE_URL`,
+`KOCHLOS_EFFORT`, `KOCHLOS_LANG`, `KOCHLOS_MAX_CONTEXT`, `ANTHROPIC_API_KEY`, `ANTHROPIC_BASE_URL`,
 `OPENAI_BASE_URL`, `OPENAI_API_KEY` and `BRAVE_API_KEY`. You can also edit it by hand
 (`#` comments are allowed but `:config` rewrites the file without them).
 A variable set in the environment takes precedence over the file. The saved values are read only by
@@ -69,6 +69,7 @@ The same settings, and a few more, can be given as environment variables:
 | `KOCHLOS_MODEL` | Model id. Default `claude-opus-5-5` for Anthropic, `local-model` for OpenAI. Ignored for Torizon: the torizon-ai proxy picks the model (shown as `torizon-ai`) |
 | `KOCHLOS_EFFORT` | How hard the model thinks: `none`, `low`, `medium` or `high`, for every request. If unset, kochlos picks per request (`none` to tell commands from natural language, `low` for translations, `medium` for error analysis). For OpenAI-compatible servers it sends `reasoning_effort` (and `enable_thinking: false` for `none`), which tames local thinking models such as Qwen3, gpt-oss and DeepSeek-R1. `default` sends no reasoning settings, for servers that reject them |
 | `KOCHLOS_LANG` | Language for all model prose (e.g. `English`, `Portuguese`, `French`; full names work more reliably than codes with small models). Applied to natural-language answers and error explanations. If unset, the language comes from your locale (`LC_ALL`, `LC_MESSAGES`, `LANG`), falling back to English. The language you type in does not change it |
+| `KOCHLOS_MAX_CONTEXT` | The model's context window in tokens (e.g. `8192` or `8k`). Before each step of a long task, kochlos leaves out the oldest steps in the middle (keeping your request and the newest steps) so the prompt fits, counting about 3 bytes per token and leaving a quarter of the window for the reply. Set it for servers that cut an oversized prompt silently, such as Ollama. If unset, kochlos trims only after the server reports that the prompt is too long, then retries |
 | `ANTHROPIC_API_KEY` | Claude API key |
 | `ANTHROPIC_BASE_URL` | Default `https://api.anthropic.com` |
 | `OPENAI_BASE_URL` | Any OpenAI-compatible server, for example LM Studio `http://localhost:1234/v1` or Ollama `http://localhost:11434/v1` |
