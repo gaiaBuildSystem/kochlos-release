@@ -15,7 +15,7 @@ language**:
   you type a corrected version). Its output then goes back to the AI, which
   either suggests the next command (again asking you first) or gives a final
   answer. This repeats until the task is done, you answer `n`, you press Ctrl+C
-  during a command, or 12 steps have passed. Running a suggested `fix:` continues
+  during a command, or 12 steps have passed (see `KOCHLOS_MAX_STEPS`). Running a suggested `fix:` continues
   the same way. The AI gets an excerpt of each output; when it needs more, it can
   search a command's full output or read a range of its lines. kochlos answers these
   lookups itself (shown as a dim `⌕` line) without asking you, since nothing runs.
@@ -70,6 +70,7 @@ The same settings, and a few more, can be given as environment variables:
 | `KOCHLOS_EFFORT` | How hard the model thinks: `none`, `low`, `medium` or `high`, for every request. If unset, kochlos picks per request (`none` to tell commands from natural language, `low` for translations, `medium` for error analysis). For OpenAI-compatible servers it sends `reasoning_effort` (and `enable_thinking: false` for `none`), which tames local thinking models such as Qwen3, gpt-oss and DeepSeek-R1. `default` sends no reasoning settings, for servers that reject them |
 | `KOCHLOS_LANG` | Language for all model prose (e.g. `English`, `Portuguese`, `French`; full names work more reliably than codes with small models). Applied to natural-language answers and error explanations. If unset, the language comes from your locale (`LC_ALL`, `LC_MESSAGES`, `LANG`), falling back to English. The language you type in does not change it |
 | `KOCHLOS_MAX_CONTEXT` | The model's context window in tokens (e.g. `8192` or `8k`). Before each step of a long task, kochlos leaves out the oldest steps in the middle (keeping your request and the newest steps) so the prompt fits, counting about 3 bytes per token and leaving a quarter of the window for the reply. Set it for servers that cut an oversized prompt silently, such as Ollama. If unset, kochlos trims only after the server reports that the prompt is too long, then retries |
+| `KOCHLOS_MAX_STEPS` | How many model turns a task may take before kochlos asks whether to go on (also with `:auto on`). Answering `y` gives it the same number again. Default `12`; `-1` never asks, so a task runs until it is done, you answer `n` or press Ctrl+C. Any other value that is not a positive number means the default |
 | `ANTHROPIC_API_KEY` | Claude API key |
 | `ANTHROPIC_BASE_URL` | Default `https://api.anthropic.com` |
 | `OPENAI_BASE_URL` | Any OpenAI-compatible server, for example LM Studio `http://localhost:1234/v1` or Ollama `http://localhost:11434/v1` |
