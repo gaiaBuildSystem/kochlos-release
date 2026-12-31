@@ -222,6 +222,7 @@ how many tools it has or why it failed.
 |---|---|
 | `:mcp` | list the servers, their state and their number of tools |
 | `:mcp tools [NAME]` | list the tools |
+| `:mcp show SERVER.TOOL` | print a tool's description and arguments, as the AI gets them (long ones are cut) |
 | `:mcp describe NAME TEXT` | say what the server is for, to help the AI pick its tools (no text: remove it) |
 | `:mcp remove NAME` | remove a server |
 | `:mcp enable NAME`, `:mcp disable NAME` | start it again / keep it off without removing it |
