@@ -474,6 +474,10 @@ History is saved in `~/.kochlos_history` (the last 1000 lines; set `KOCHLOS_HIST
 use another file, or to an empty value to keep history in memory only). Commands you
 run from an AI suggestion are added too. Lines starting with a space are not saved.
 
+Commands that may carry a credential never enter the history, in memory or on disk:
+`:mcp add`, `:mcp add-json` and `:config set` of an API key with its value. Any that an older
+version saved are removed from the file when kochlos starts.
+
 Up/Down step through only the entries starting with what you typed (each command once,
 newest first).
 
