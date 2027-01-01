@@ -230,9 +230,26 @@ SSH, or on a board), open the printed address on another one. Its last page will
 page's address into kochlos and press Enter. The tokens are saved in `mcp-auth.json`, next to `mcp.json`
 (mode 0600), and refreshed when they expire. If a sign-in ends, `:mcp login NAME` starts it again.
 
+#### Torizon Cloud
+
+`:mcp torizon` adds the [Torizon Cloud MCP server](https://github.com/torizon/torizon-cloud-mcp), so the AI
+can work with your devices, fleets, packages and updates:
+
+1. In Torizon Cloud, open **Settings > Repository > Create API Client**, pick the **API V2** type and copy
+   the JSON it shows (`clientId`, `clientSecret` and `tokenEndpoint`).
+2. Run `:mcp torizon` and paste it. It is not shown on screen and does not enter the history.
+
+kochlos checks the API client with Torizon Cloud, then saves it in `mcp.json` (mode 0600) as the server
+`torizon`. To change the API client, run `:mcp torizon` again; `:mcp remove torizon` removes it. The client
+ID and secret are sent to the MCP server (`torizon.app.br`) with each request. To cut its access, delete the
+API client in Torizon Cloud.
+
+#### Commands and settings
+
 | Command | Action |
 |---|---|
 | `:mcp` | list the servers, their state and their number of tools |
+| `:mcp torizon` | add [Torizon Cloud](#torizon-cloud), or change its API client |
 | `:mcp tools [NAME]` | list the tools |
 | `:mcp show SERVER.TOOL` | print a tool's description and arguments, as the AI gets them (long ones are cut) |
 | `:mcp describe NAME TEXT` | say what the server is for, to help the AI pick its tools (no text: remove it) |
@@ -489,7 +506,7 @@ use another file, or to an empty value to keep history in memory only). Commands
 run from an AI suggestion are added too. Lines starting with a space are not saved.
 
 Commands that may carry a credential never enter the history, in memory or on disk:
-`:mcp add`, `:mcp add-json` and `:config set` of an API key with its value. Any that an older
+`:mcp add`, `:mcp add-json`, `:mcp torizon` and `:config set` of an API key with its value. Any that an older
 version saved are removed from the file when kochlos starts.
 
 Up/Down step through only the entries starting with what you typed (each command once,
