@@ -218,6 +218,18 @@ snippet from a server's README as is, and `import` copies the servers of a Claud
 (`.mcp.json`), Cursor or VS Code (`mcp.json`) config. A server starts at once, so you see right away
 how many tools it has or why it failed.
 
+Some remote servers want you to sign in (OAuth) instead of giving them a token. Add them by URL alone, for
+example Trello:
+
+```
+:mcp add trello https://mcp.trello.com/v1
+```
+
+kochlos opens your browser, you accept there, and the server starts. Without a browser on the machine (over
+SSH, or on a board), open the printed address on another one. Its last page will not load there: paste that
+page's address into kochlos and press Enter. The tokens are saved in `mcp-auth.json`, next to `mcp.json`
+(mode 0600), and refreshed when they expire. If a sign-in ends, `:mcp login NAME` starts it again.
+
 | Command | Action |
 |---|---|
 | `:mcp` | list the servers, their state and their number of tools |
@@ -225,6 +237,7 @@ how many tools it has or why it failed.
 | `:mcp show SERVER.TOOL` | print a tool's description and arguments, as the AI gets them (long ones are cut) |
 | `:mcp describe NAME TEXT` | say what the server is for, to help the AI pick its tools (no text: remove it) |
 | `:mcp remove NAME` | remove a server |
+| `:mcp login NAME`, `:mcp logout NAME` | sign in to a remote server with the browser (OAuth) / delete that sign-in from this machine |
 | `:mcp enable NAME`, `:mcp disable NAME` | start it again / keep it off without removing it |
 | `:mcp restart [NAME]` | restart one or all (a failed server stays off until then) |
 | `:mcp on\|off` | let the AI use the tools or not (`KOCHLOS_MCP=0`, in the environment or saved with `:config set`, starts with it off) |
@@ -281,7 +294,8 @@ system server).
   exits. A local server runs in its own process group, so Ctrl+C at the prompt does not kill it; Ctrl+C
   during a call cancels the call. Its stderr is kept only to say why it failed.
 - Not supported: the old HTTP+SSE transport (use the server's streamable HTTP URL, often ending in
-  `/mcp`), OAuth sign-in (pass a token as a header), and MCP prompts, resources and sampling.
+  `/mcp`), OAuth sign-in where the login server does not let new programs register (pass a token as a
+  header), and MCP prompts, resources and sampling.
 - Every tool adds to the system prompt. With small local models, keep only the servers you need
   (`:mcp disable NAME`).
 
